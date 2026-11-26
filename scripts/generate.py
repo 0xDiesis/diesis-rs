@@ -2,7 +2,7 @@
 """Regenerate the Rust bindings, addresses, chains, and contracts table.
 
 The bindings, including their mod.rs, come from abi-typegen's `rust` target
-(0.9.1 or newer), which emits one alloy `sol!` contract and JSON ABI per
+(0.9.3), which emits one alloy `sol!` contract and JSON ABI per
 public contract. Addresses, chains,
 and the contracts table come from the vendored canonical.json, which is a copy
 of ../diesis-js/canonical.json.
@@ -11,8 +11,9 @@ of ../diesis-js/canonical.json.
     python3 scripts/generate.py --check  # fail if anything is out of date
 
 DIESIS_CONTRACTS_DIR overrides the contracts checkout (default
-../../diesis-core/diesis/contracts). ABI_TYPEGEN overrides the abi-typegen binary (default
-<contracts>/node_modules/.bin/abi-typegen). DIESIS_CANONICAL_JSON overrides the
+../../diesis-core/diesis/contracts). ABI_TYPEGEN points to a copy of the pinned
+native release executable. DIESIS_ARTIFACTS_DIR overrides the artifact directory
+(default <contracts>/out). DIESIS_CANONICAL_JSON overrides the
 canonical.json source (default ../diesis-js/canonical.json).
 """
 
@@ -25,10 +26,11 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from contract_inputs import generate
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GENERATED_REL = Path("src/generated")
@@ -104,46 +106,10 @@ def canonical_source() -> Path:
     return Path(override).resolve() if override else (REPO_ROOT / "../diesis-js/canonical.json").resolve()
 
 
-MIN_TYPEGEN = (0, 9, 1)
-
-
-def typegen_path() -> Path:
-    override = os.environ.get("ABI_TYPEGEN")
-    typegen = Path(override).resolve() if override else contracts_dir() / "node_modules/.bin/abi-typegen"
-    if not typegen.exists():
-        fail(f"abi-typegen not found at {typegen} (set ABI_TYPEGEN)")
-    output = subprocess.run([str(typegen), "--version"], check=True, capture_output=True, text=True).stdout
-    match = re.search(r"(\d+)\.(\d+)\.(\d+)", output)
-    if not match or tuple(int(part) for part in match.groups()) < MIN_TYPEGEN:
-        minimum = ".".join(str(part) for part in MIN_TYPEGEN)
-        fail(f"{typegen} reports {output.strip()!r}; abi-typegen {minimum} or newer is required")
-    return typegen
-
-
 def run_typegen(out_dir: Path) -> None:
     """Write abi-typegen's `rust` output, including its mod.rs, into out_dir."""
-    typegen = typegen_path()
-    artifacts = Path(os.environ.get("DIESIS_ARTIFACTS_DIR", contracts_dir() / "out"))
-    if not artifacts.is_dir():
-        fail(f"contract artifacts not found at {artifacts} (set DIESIS_CONTRACTS_DIR)")
     names = [contract for _, contract, _ in PUBLIC_CONTRACTS]
-    inputs = artifacts
-    subprocess.run(
-        [
-            str(typegen),
-            "generate",
-            "--artifacts",
-            str(inputs),
-            "--out",
-            str(out_dir),
-            "--target",
-            "rust",
-            "--contracts",
-            ",".join(names),
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    generate(contracts_dir(), names, "rust", out_dir)
     produced = sorted(p.name for p in out_dir.iterdir())
     expected = sorted([f"{snake_case(name)}.rs" for name in names] + ["mod.rs"])
     if produced != expected:

@@ -235,10 +235,13 @@ tools that want the raw data.
 SDK's `canonical.json`. One script rebuilds it, and the same script checks that
 nothing is stale.
 
-**Details.** `scripts/generate.py` needs Python 3 and nothing else. It runs
-abi-typegen's `rust` target (0.9.1 or newer) over the compiled contracts,
-writes its output, including `mod.rs`, to `src/generated/bindings/`, copies `../diesis-js/canonical.json` into the repo,
-and writes the addresses, chains, and contract table from it. `--check`
+**Details.** `scripts/generate.py` uses Python 3, abi-typegen 0.9.3, and a clean
+contracts checkout built at the revision in
+[`contracts-provenance.json`](contracts-provenance.json). It checks the
+generator executable, compiler version, and normalized ABI hashes before
+writing the bindings to `src/generated/bindings/`. It copies
+`../diesis-js/canonical.json` into the repo and writes the addresses, chains,
+and contract table from it. `--check`
 rebuilds into a temporary directory and fails if any generated file or
 `canonical.json` differs from what is committed.
 
@@ -247,11 +250,12 @@ python3 scripts/generate.py          # regenerate everything
 python3 scripts/generate.py --check  # fail if anything is out of date
 ```
 
-The contracts checkout defaults to `../../diesis-core/diesis/contracts` and must have its
-`out/` artifacts built. Set `DIESIS_CONTRACTS_DIR` to use another checkout,
-`ABI_TYPEGEN` to use another abi-typegen binary, and `DIESIS_CANONICAL_JSON`
-to read `canonical.json` from somewhere else. Don't edit files under
-`src/generated/` by hand.
+The contracts checkout defaults to `../../diesis-core/diesis/contracts` with
+compiled artifacts in `out/`. Set `DIESIS_CONTRACTS_DIR` to use another
+checkout at the pinned revision. The script finds the release executable
+in the contracts checkout's installed `@0xdoublesharp/abi-typegen` package.
+Set `ABI_TYPEGEN` to use a copy of that release executable from another
+location, or `DIESIS_CANONICAL_JSON` to read a different canonical data file.
 
 ## Develop
 
@@ -273,5 +277,4 @@ MIT
 For a build stored outside the source checkout, set `DIESIS_ARTIFACTS_DIR`
 to the compiled artifact directory. The generator uses it instead of `out/`.
 
-Numbered overload aliases retain selector order across compiler versions. Generation
-uses temporary copies ordered by compiler method identifiers; original artifacts stay intact.
+Numbered overload aliases follow the compiler method selectors.
