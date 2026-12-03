@@ -40,9 +40,16 @@ pub const ML_DSA_SEL_HAS_KEY: u8 = 0x06;
 pub const ML_DSA_SEL_BIND_HYBRID_KEY: u8 = 0x07;
 /// Precompile 1-byte selector: get bound hybrid ML-DSA public key (slot 1).
 pub const ML_DSA_SEL_GET_HYBRID_KEY: u8 = 0x08;
+/// Precompile 1-byte selector: replace a bound key with the bound key's approval.
+pub const ML_DSA_SEL_ROTATE_HYBRID_KEY: u8 = 0x09;
+/// Precompile 1-byte selector: get an account's bound-key rotation count.
+pub const ML_DSA_SEL_GET_HYBRID_KEY_ROTATIONS: u8 = 0x0a;
 
 /// 25-byte ASCII domain separation prefix for `bindHybridKey` (`0x07`) Proof-of-Possession digests.
 pub const ML_DSA_HYBRID_KEY_BIND_DOMAIN: &[u8] = b"DIESIS_HYBRID_KEY_BIND_V1";
+
+/// 24-byte ASCII domain separation prefix for `rotateHybridKey` (`0x09`) digests.
+pub const ML_DSA_HYBRID_KEY_ROTATE_DOMAIN: &[u8] = b"DIESIS_HYBRID_KEY_ROTATE";
 
 /// Fixed gas cost for ML-DSA-44 verification.
 pub const ML_DSA_GAS_VERIFY_44: u64 = 3_000;
@@ -266,7 +273,8 @@ pub fn encode_has_key_calldata(account: Address) -> Bytes {
     Bytes::from(out)
 }
 
-/// Encode raw calldata for `bindHybridKey` (`0x07`):
+/// Encode raw calldata for `bindHybridKey` (`0x07`), which works once per account; after that
+/// only `rotateHybridKey` changes the key:
 /// `0x07 || level[1] || public_key[pkLen] || signature[sigLen]`.
 pub fn encode_bind_hybrid_key_calldata(
     level: MlDsaLevel,
@@ -299,6 +307,83 @@ pub fn encode_bind_hybrid_key_calldata(
 pub fn encode_get_hybrid_key_calldata(account: Address) -> Bytes {
     let mut out = Vec::with_capacity(21);
     out.push(ML_DSA_SEL_GET_HYBRID_KEY);
+    out.extend_from_slice(account.as_slice());
+    Bytes::from(out)
+}
+
+/// The key change that the bound key and the new key both sign in `rotateHybridKey` (`0x09`).
+#[derive(Debug, Clone, Copy)]
+pub struct HybridKeyRotation<'a> {
+    /// EIP-155 chain identifier.
+    pub chain_id: u64,
+    /// Account whose bound key changes; it must send the call.
+    pub caller: Address,
+    /// The account's count from `getHybridKeyRotations` (`0x0a`) before this rotation.
+    pub rotations: u64,
+    /// Level of the key bound now.
+    pub current_level: MlDsaLevel,
+    /// The key bound now, as `getHybridKey` (`0x08`) returns it.
+    pub current_public_key: &'a [u8],
+    /// Level of the new key.
+    pub new_level: MlDsaLevel,
+    /// The new raw public key.
+    pub new_public_key: &'a [u8],
+}
+
+impl HybridKeyRotation<'_> {
+    /// Compute `keccak256("DIESIS_HYBRID_KEY_ROTATE" || uint64_be(chain_id) || caller[20] ||
+    /// uint64_be(rotations) || keccak256(current_public_key) || new_level[1] ||
+    /// keccak256(new_public_key))`.
+    pub fn digest(&self) -> Result<B256, PqcError> {
+        for (level, key) in [
+            (self.current_level, self.current_public_key),
+            (self.new_level, self.new_public_key),
+        ] {
+            if key.len() != level.pubkey_len() {
+                return Err(PqcError::InvalidPubkeyLength {
+                    level,
+                    expected: level.pubkey_len(),
+                    actual: key.len(),
+                });
+            }
+        }
+        let mut preimage = ML_DSA_HYBRID_KEY_ROTATE_DOMAIN.to_vec();
+        preimage.extend_from_slice(&self.chain_id.to_be_bytes());
+        preimage.extend_from_slice(self.caller.as_slice());
+        preimage.extend_from_slice(&self.rotations.to_be_bytes());
+        preimage.extend_from_slice(keccak256(self.current_public_key).as_slice());
+        preimage.push(self.new_level.as_u8());
+        preimage.extend_from_slice(keccak256(self.new_public_key).as_slice());
+        Ok(keccak256(preimage))
+    }
+
+    /// Encode raw calldata for `rotateHybridKey` (`0x09`):
+    /// `0x09 || new_level[1] || new_public_key || new_signature || approval`.
+    ///
+    /// Both signatures cover [`Self::digest`]; `approval` is the bound key's.
+    pub fn calldata(&self, new_signature: &[u8], approval: &[u8]) -> Result<Bytes, PqcError> {
+        if approval.len() != self.current_level.signature_len() {
+            return Err(PqcError::InvalidSignatureLength {
+                level: self.current_level,
+                expected: self.current_level.signature_len(),
+                actual: approval.len(),
+            });
+        }
+        let mut out =
+            encode_bind_hybrid_key_calldata(self.new_level, self.new_public_key, new_signature)?
+                .to_vec();
+        out[0] = ML_DSA_SEL_ROTATE_HYBRID_KEY;
+        out.extend_from_slice(approval);
+        Ok(out.into())
+    }
+}
+
+/// Encode raw calldata for `getHybridKeyRotations` (`0x0a`): `0x0a || account[20]`.
+///
+/// The call returns the count as a `uint256`.
+pub fn encode_get_hybrid_key_rotations_calldata(account: Address) -> Bytes {
+    let mut out = Vec::with_capacity(21);
+    out.push(ML_DSA_SEL_GET_HYBRID_KEY_ROTATIONS);
     out.extend_from_slice(account.as_slice());
     Bytes::from(out)
 }
@@ -578,6 +663,45 @@ mod tests {
         preimage.extend_from_slice(&1980u64.to_be_bytes());
         preimage.extend_from_slice(caller.as_slice());
         assert_eq!(digest, keccak256(preimage));
+    }
+
+    #[test]
+    fn hybrid_key_rotation_matches_the_node() {
+        let current = vec![0xaa; ML_DSA_65_PUBKEY_LEN];
+        let new = vec![0xbb; ML_DSA_87_PUBKEY_LEN];
+        let rotation = HybridKeyRotation {
+            chain_id: 1980,
+            caller: Address::repeat_byte(0x11),
+            rotations: 2,
+            current_level: MlDsaLevel::MlDsa65,
+            current_public_key: &current,
+            new_level: MlDsaLevel::MlDsa87,
+            new_public_key: &new,
+        };
+        assert_eq!(
+            rotation.digest().expect("digest").to_string(),
+            "0xe37a32966f5e0472d74cbe324e5ca7ffa7b5732731e70a5e7bcf538fd63c9aa2"
+        );
+        let signature = vec![0; MlDsaLevel::MlDsa87.signature_len()];
+        let approval = vec![0; MlDsaLevel::MlDsa65.signature_len()];
+        let calldata = rotation.calldata(&signature, &approval).expect("calldata");
+        assert_eq!(calldata[..2], [0x09, 87]);
+        assert_eq!(
+            calldata.len(),
+            2 + new.len() + signature.len() + approval.len()
+        );
+        assert!(rotation.calldata(&signature, &signature).is_err());
+        assert!(
+            HybridKeyRotation {
+                current_public_key: &current[1..],
+                ..rotation
+            }
+            .digest()
+            .is_err()
+        );
+        let count = encode_get_hybrid_key_rotations_calldata(rotation.caller);
+        assert_eq!(count[0], 0x0a);
+        assert_eq!(&count[1..], rotation.caller.as_slice());
     }
 
     #[test]
