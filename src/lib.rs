@@ -17,6 +17,7 @@
 use alloy::primitives::Address;
 
 mod generated;
+pub mod pqc;
 
 pub use generated::{addresses, bindings, chains, contracts};
 
