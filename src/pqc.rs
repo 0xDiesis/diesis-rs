@@ -2,7 +2,196 @@
 //!
 //! Matches the canonical protocol definitions in `diesis-core`, `diesis-js`, `diesis-py`, and `diesis-go`.
 
-use alloy::primitives::{Address, B256, Bytes, U256, keccak256};
+use alloy::primitives::{Address, B256, Bytes, U256, address, keccak256};
+
+/// Optional local NIST FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA) signers
+/// (enabled via the `pqc-signer` Cargo feature).
+#[cfg(feature = "pqc-signer")]
+#[path = "pqc_signer.rs"]
+pub mod signer;
+
+/// Canonical address of the stateless SLH-DSA (NIST FIPS 205) verification precompile (`0x...0301`).
+pub const SLH_DSA_PRECOMPILE_ADDRESS: Address =
+    address!("0000000000000000000000000000000000000301");
+
+/// Supported NIST FIPS 205 SLH-DSA parameter sets exposed by precompile `0x...0301`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SlhDsaParamSet {
+    /// `SLH-DSA-SHA2-128s` (selector `0x01`, 32 B pubkey, 7,856 B signature).
+    Sha2_128s,
+    /// `SLH-DSA-SHA2-128f` (selector `0x02`, 32 B pubkey, 17,088 B signature).
+    Sha2_128f,
+    /// `SLH-DSA-SHAKE-128s` (selector `0x03`, 32 B pubkey, 7,856 B signature).
+    Shake128s,
+    /// `SLH-DSA-SHAKE-128f` (selector `0x04`, 32 B pubkey, 17,088 B signature).
+    Shake128f,
+    /// `SLH-DSA-SHA2-192s` (selector `0x05`, 48 B pubkey, 16,224 B signature).
+    Sha2_192s,
+    /// `SLH-DSA-SHAKE-192s` (selector `0x06`, 48 B pubkey, 16,224 B signature).
+    Shake192s,
+    /// `SLH-DSA-SHA2-256s` (selector `0x07`, 64 B pubkey, 29,792 B signature).
+    Sha2_256s,
+    /// `SLH-DSA-SHAKE-256s` (selector `0x08`, 64 B pubkey, 29,792 B signature).
+    Shake256s,
+}
+
+impl SlhDsaParamSet {
+    /// 1-byte selector prefix for precompile `0x...0301`.
+    pub const fn verify_selector(self) -> u8 {
+        match self {
+            Self::Sha2_128s => 0x01,
+            Self::Sha2_128f => 0x02,
+            Self::Shake128s => 0x03,
+            Self::Shake128f => 0x04,
+            Self::Sha2_192s => 0x05,
+            Self::Shake192s => 0x06,
+            Self::Sha2_256s => 0x07,
+            Self::Shake256s => 0x08,
+        }
+    }
+
+    /// Expected raw FIPS 205 public key length in bytes.
+    pub const fn pubkey_len(self) -> usize {
+        match self {
+            Self::Sha2_128s | Self::Sha2_128f | Self::Shake128s | Self::Shake128f => 32,
+            Self::Sha2_192s | Self::Shake192s => 48,
+            Self::Sha2_256s | Self::Shake256s => 64,
+        }
+    }
+
+    /// Expected raw FIPS 205 signature length in bytes.
+    pub const fn signature_len(self) -> usize {
+        match self {
+            Self::Sha2_128s | Self::Shake128s => 7_856,
+            Self::Sha2_128f | Self::Shake128f => 17_088,
+            Self::Sha2_192s | Self::Shake192s => 16_224,
+            Self::Sha2_256s | Self::Shake256s => 29_792,
+        }
+    }
+
+    /// Precompile signature verification gas cost.
+    pub const fn verify_gas(self) -> u64 {
+        match self {
+            Self::Sha2_128s => 55_000,
+            Self::Sha2_128f => 110_000,
+            Self::Shake128s => 75_000,
+            Self::Shake128f => 150_000,
+            Self::Sha2_192s => 85_000,
+            Self::Shake192s => 115_000,
+            Self::Sha2_256s => 125_000,
+            Self::Shake256s => 170_000,
+        }
+    }
+}
+
+/// Encode raw calldata for the stateless SLH-DSA verification precompile (`0x...0301`):
+/// `selector[1] || message_hash[32] || signature[sig_len] || public_key[pk_len]`.
+pub fn encode_slh_dsa_verify_calldata(
+    param_set: SlhDsaParamSet,
+    message_hash: B256,
+    signature: &[u8],
+    public_key: &[u8],
+) -> Result<Bytes, PqcError> {
+    if signature.len() != param_set.signature_len() {
+        return Err(PqcError::InvalidAbiPayload(
+            "invalid SLH-DSA signature length",
+        ));
+    }
+    if public_key.len() != param_set.pubkey_len() {
+        return Err(PqcError::InvalidAbiPayload(
+            "invalid SLH-DSA public key length",
+        ));
+    }
+    let mut out = Vec::with_capacity(1 + 32 + param_set.signature_len() + param_set.pubkey_len());
+    out.push(param_set.verify_selector());
+    out.extend_from_slice(message_hash.as_slice());
+    out.extend_from_slice(signature);
+    out.extend_from_slice(public_key);
+    Ok(Bytes::from(out))
+}
+
+/// Strictly decode the 32-byte ABI `uint256` boolean (`0` or `1`) returned by precompile `0x...0301`.
+pub fn decode_slh_dsa_verify_result(data: &[u8]) -> Result<bool, PqcError> {
+    decode_bool_result(data)
+}
+
+/// Pluggable NIST FIPS 204 ML-DSA signer interface compatible with local keys,
+/// hardware security modules, and remote signing enclaves.
+pub trait MlDsaSigner {
+    /// Security level (`44`, `65`, or `87`).
+    fn level(&self) -> MlDsaLevel;
+    /// Raw FIPS 204 public key bytes.
+    fn public_key(&self) -> &[u8];
+    /// Sign a 32-byte digest under the empty FIPS 204 context string.
+    fn sign_digest(&self, digest: B256) -> Result<Vec<u8>, PqcError>;
+}
+
+/// Populate `sender`, `ml_dsa_level`, optional inline `pubkey`, and `ml_dsa_signature`
+/// on `tx` using `signer`, returning `(encoded_eip2718_bytes, signing_hash)`.
+pub fn sign_tx_ml_dsa<S: MlDsaSigner>(
+    tx: &mut TxMlDsa,
+    signer: &S,
+    include_pubkey: bool,
+) -> Result<(Bytes, B256), PqcError> {
+    let level = signer.level();
+    let pk = signer.public_key();
+    tx.sender = derive_ml_dsa_address(level, pk)?;
+    tx.ml_dsa_level = level;
+    tx.pubkey = if include_pubkey {
+        Bytes::copy_from_slice(pk)
+    } else {
+        Bytes::new()
+    };
+    let sig_hash = tx.signing_hash()?;
+    let sig = signer.sign_digest(sig_hash)?;
+    tx.ml_dsa_signature = Bytes::from(sig);
+    let encoded = tx.encode_signed()?;
+    Ok((encoded, sig_hash))
+}
+
+/// Compute and sign the Proof-of-Possession digest for `bindHybridKey` (`0x07`),
+/// returning `(digest, signature, precompile_calldata)`.
+pub fn sign_hybrid_key_bind<S: MlDsaSigner>(
+    chain_id: u64,
+    caller: Address,
+    signer: &S,
+) -> Result<(B256, Bytes, Bytes), PqcError> {
+    let digest = hybrid_key_bind_digest(chain_id, caller);
+    let sig = signer.sign_digest(digest)?;
+    let calldata = encode_bind_hybrid_key_calldata(signer.level(), signer.public_key(), &sig)?;
+    Ok((digest, Bytes::from(sig), calldata))
+}
+
+/// Compute and co-sign the rotation digest for `rotateHybridKey` (`0x09`) with
+/// both the bound signer (`approval`) and replacement signer (`new_signature`),
+/// returning `(digest, new_signature, approval, precompile_calldata)`.
+pub fn sign_hybrid_key_rotation<S1: MlDsaSigner, S2: MlDsaSigner>(
+    chain_id: u64,
+    caller: Address,
+    rotations: u64,
+    current_signer: &S1,
+    new_signer: &S2,
+) -> Result<(B256, Bytes, Bytes, Bytes), PqcError> {
+    let rotation = HybridKeyRotation {
+        chain_id,
+        caller,
+        rotations,
+        current_level: current_signer.level(),
+        current_public_key: current_signer.public_key(),
+        new_level: new_signer.level(),
+        new_public_key: new_signer.public_key(),
+    };
+    let digest = rotation.digest()?;
+    let approval = current_signer.sign_digest(digest)?;
+    let new_signature = new_signer.sign_digest(digest)?;
+    let calldata = rotation.calldata(&new_signature, &approval)?;
+    Ok((
+        digest,
+        Bytes::from(new_signature),
+        Bytes::from(approval),
+        calldata,
+    ))
+}
 
 /// EIP-2718 transaction type byte for ML-DSA post-quantum transactions.
 pub const ML_DSA_TX_TYPE_ID: u8 = 0x70;
@@ -806,5 +995,33 @@ mod tests {
         tx.sender = sender;
         tx.ml_dsa_signature = Bytes::from(vec![0u8; 10]);
         assert!(tx.encode_signed().is_err());
+    }
+
+    #[test]
+    fn slh_dsa_calldata_and_result_decoding() {
+        let msg = B256::repeat_byte(0x42);
+        for param_set in [
+            SlhDsaParamSet::Sha2_128s,
+            SlhDsaParamSet::Sha2_128f,
+            SlhDsaParamSet::Shake128s,
+            SlhDsaParamSet::Shake128f,
+            SlhDsaParamSet::Sha2_192s,
+            SlhDsaParamSet::Shake192s,
+            SlhDsaParamSet::Sha2_256s,
+            SlhDsaParamSet::Shake256s,
+        ] {
+            let sig = vec![0xaa; param_set.signature_len()];
+            let pk = vec![0xbb; param_set.pubkey_len()];
+            let cd = encode_slh_dsa_verify_calldata(param_set, msg, &sig, &pk).expect("calldata");
+            assert_eq!(cd[0], param_set.verify_selector());
+            assert_eq!(
+                cd.len(),
+                1 + 32 + param_set.signature_len() + param_set.pubkey_len()
+            );
+            assert!(param_set.verify_gas() > 0);
+        }
+        let mut one = [0u8; 32];
+        one[31] = 1;
+        assert_eq!(decode_slh_dsa_verify_result(&one), Ok(true));
     }
 }
