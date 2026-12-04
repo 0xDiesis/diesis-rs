@@ -70,7 +70,7 @@ alloy::sol! {
         /// # Arguments
         ///
         /// - `token`: The ERC-20 token address.
-        /// - `allowed`: Whether the token may be deposited and withdrawn.
+        /// - `allowed`: Whether new deposits of the token are allowed.
         function setTokenAllowed(address token, bool allowed) external;
 
         /// Canonical settlement precompile the router drives. Set once at         construction (or genesis seed); there is no setter.
@@ -93,7 +93,7 @@ alloy::sol! {
         ///
         /// # Arguments
         ///
-        /// - `token`: The allowlisted ERC-20 token.
+        /// - `token`: The ERC-20 token to withdraw (withdrawals remain open even if new deposits are disabled).
         /// - `amount`: The amount to debit and release.
         /// - `recipient`: The address that receives the released tokens.
         function withdraw(address token, uint256 amount, address recipient) external;

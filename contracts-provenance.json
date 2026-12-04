@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contractsRepository": "https://github.com/0xDiesis/diesis-contracts",
-  "contractsRevision": "f0f9df1408efcf9bd8b996266ec91504e5e1e372",
+  "contractsRevision": "784a7dd47eab541d72aa684e4bc352db291dbc82",
   "compilerVersion": "0.8.38+commit.e7a91fc7.solar.0.3.0",
   "generator": {
     "version": "abi-typegen 0.9.3",
@@ -89,12 +89,12 @@
     {
       "name": "DiesisStaking",
       "source": "src/DiesisStaking.sol",
-      "abiSha256": "20eff9a779c29621d97b46cac29c9d5dea7c10737eb3a250f9effd2ec380e631"
+      "abiSha256": "afb880e9a2539d0b11f906b8f198bc609582dd8d5c441e9bca3649efecb5228c"
     },
     {
       "name": "DiesisPatron",
       "source": "src/DiesisPatron.sol",
-      "abiSha256": "f7c524989dc1c00295cd5ebb292b12e9329b25ee3228259814c69070a53dc5ac"
+      "abiSha256": "9fefecdbabce9dc7f1161e185618091444856ae13e27173529fe42a8145a3568"
     },
     {
       "name": "DiesisConfig",
@@ -104,7 +104,7 @@
     {
       "name": "IDiesisPosition",
       "source": "src/liquid/interfaces/IDiesisPosition.sol",
-      "abiSha256": "71f2a8d5f6809a84ed6cf3eb81581b4ae71498fd49a50f6e7092aaa455beddf8"
+      "abiSha256": "29b490ab7d7114e26228d08a973c724e09a5750c5879e3f481d344175669f778"
     },
     {
       "name": "IValidatorShare",

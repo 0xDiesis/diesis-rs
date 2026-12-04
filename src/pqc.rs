@@ -72,14 +72,14 @@ impl SlhDsaParamSet {
     /// Precompile signature verification gas cost.
     pub const fn verify_gas(self) -> u64 {
         match self {
-            Self::Sha2_128s => 55_000,
-            Self::Sha2_128f => 110_000,
-            Self::Shake128s => 75_000,
-            Self::Shake128f => 150_000,
-            Self::Sha2_192s => 85_000,
-            Self::Shake192s => 115_000,
-            Self::Sha2_256s => 125_000,
-            Self::Shake256s => 170_000,
+            Self::Sha2_128s => 95_000,
+            Self::Sha2_128f => 295_000,
+            Self::Shake128s => 135_000,
+            Self::Shake128f => 380_000,
+            Self::Sha2_192s => 140_000,
+            Self::Shake192s => 200_000,
+            Self::Sha2_256s => 215_000,
+            Self::Shake256s => 275_000,
         }
     }
 }
