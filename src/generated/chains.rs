@@ -16,8 +16,8 @@ pub const DIESIS: Chain = Chain {
         symbol: "DS",
         decimals: 18,
     },
-    rpc_url: "https://rpc.diesis.xyz",
-    explorer_url: "https://explorer.diesis.xyz",
+    rpc_url: "https://rpc.0xdiesis.com",
+    explorer_url: "https://explorer.0xdiesis.com",
     testnet: false,
 };
 
@@ -31,8 +31,8 @@ pub const DIESIS_TESTNET: Chain = Chain {
         symbol: "DS",
         decimals: 18,
     },
-    rpc_url: "https://rpc.testnet.diesis.xyz",
-    explorer_url: "https://explorer.testnet.diesis.xyz",
+    rpc_url: "https://rpc.testnet.0xdiesis.com",
+    explorer_url: "https://explorer.testnet.0xdiesis.com",
     testnet: true,
 };
 
