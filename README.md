@@ -235,7 +235,7 @@ tools that want the raw data.
 SDK's `canonical.json`. One script rebuilds it, and the same script checks that
 nothing is stale.
 
-**Details.** `scripts/generate.py` uses Python 3, abi-typegen 0.9.3, and a clean
+**Details.** `scripts/generate.py` uses Python 3, abi-typegen 0.10.0, and a clean
 contracts checkout built at the revision in
 [`contracts-provenance.json`](contracts-provenance.json). It checks the
 generator executable, compiler version, and normalized ABI hashes before

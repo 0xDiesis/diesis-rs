@@ -4,15 +4,15 @@
   "contractsRevision": "784a7dd47eab541d72aa684e4bc352db291dbc82",
   "compilerVersion": "0.8.38+commit.e7a91fc7.solar.0.3.0",
   "generator": {
-    "version": "abi-typegen 0.9.3",
-    "sourceCommit": "fbf6f7468c952863f2318a450520ac0933cbd65d",
-    "packageIntegrity": "sha512-65WfWmjtwff3cP031oVM1ARmyFmeCuLvTPOjHzUccVYA+4nmbym5BzARO8oLkvhTQIwsXVDJlx1CZuOItdUHkg==",
+    "version": "abi-typegen 0.10.0",
+    "sourceCommit": "152e26da00f5f850deb5ff66e36c9de70a9f2b2b",
+    "packageIntegrity": "sha512-WJlSkF3gVdOua6zyN9uJEFBxY37cwe6YXU0Au/+t5wC6poK5i/ZV3w1oTgwyf0M+C2DEBbUyOIDsEU827+GOQQ==",
     "binarySha256": {
-      "x86_64-apple-darwin": "4c6f1e072a8e14c807beadc39fc102a43d2f4833a248ca1468c53eaf2092a233",
-      "aarch64-apple-darwin": "bc4654bfc6a2f85084aef0b73cfe0be6df1ea778985c0867cc512a15f90fd3d2",
-      "x86_64-unknown-linux-gnu": "f718129f366a297a717564ec35bd841e0863b5c33ffbf94c0ce56189632c696a",
-      "aarch64-unknown-linux-gnu": "93afa18da59d864cce949693ab1fd225c78d4a28f7303e46e740bde3040b289f",
-      "x86_64-pc-windows-msvc": "1cf2b74a6829fc9ded1f7e734bfe5bfb95b65884bdd33dd94d3e20d66b755cad"
+      "x86_64-apple-darwin": "235b1541878f442e484754e19a4544529e539db39f18ec4451627dab0e7c2b20",
+      "aarch64-apple-darwin": "cfb7a37a7bd230de41be62e592853a87d2e6a00ea438cc707e1d44888425dc57",
+      "x86_64-unknown-linux-gnu": "14e520d42ca7e4492717df18676575fc230071718208278560d255aeaa3d0451",
+      "aarch64-unknown-linux-gnu": "02fa5cfbab1ad57ffcaafc6d5ec060651abf247bb81862d3c02614633ac387f9",
+      "x86_64-pc-windows-msvc": "71ab5aa9dbe108e54782b657a0643caa26087877c935c8a6ec68983c92183931"
     }
   },
   "contracts": [

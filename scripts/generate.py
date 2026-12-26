@@ -2,7 +2,7 @@
 """Regenerate the Rust bindings, addresses, chains, and contracts table.
 
 The bindings, including their mod.rs, come from abi-typegen's `rust` target
-(0.9.3), which emits one alloy `sol!` contract and JSON ABI per
+(0.10.0), which emits one alloy `sol!` contract and JSON ABI per
 public contract. Addresses, chains,
 and the contracts table come from the vendored canonical.json, which is a copy
 of ../diesis-js/canonical.json.
